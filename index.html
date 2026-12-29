@@ -1,0 +1,1868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tactical Strike 3D Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';document.head.appendChild(s);"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Rajdhani', sans-serif;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: #ffffff;
+            touch-action: none;
+        }
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            background-color: #87ceeb;
+            touch-action: none;
+        }
+        .hud-btn {
+            background: rgba(15, 23, 35, 0.76);
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
+            touch-action: none;
+        }
+        .hud-btn:active, .hud-btn.active-btn {
+            transform: scale(0.9);
+            background: rgba(245, 197, 24, 0.62);
+            border-color: #f5c518;
+        }
+        .hud-btn-fire {
+            background: radial-gradient(circle, rgba(245, 197, 24, 0.92) 0%, rgba(180, 115, 0, 0.76) 100%);
+            border: 2px solid #f5c518;
+            box-shadow: 0 0 20px rgba(245, 197, 24, 0.42);
+            touch-action: none;
+        }
+        .hud-btn-fire:active, .hud-btn-fire.active-btn {
+            transform: scale(0.88);
+            background: radial-gradient(circle, rgba(255, 230, 80, 0.98) 0%, rgba(220, 145, 0, 0.92) 100%);
+        }
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 20;
+            transition: opacity 0.12s ease, transform 0.12s ease;
+        }
+        .ch-line {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+        }
+        #hitmarker {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 28px;
+            height: 28px;
+            transform: translate(-50%, -50%) rotate(45deg);
+            pointer-events: none;
+            z-index: 21;
+            opacity: 0;
+            transition: opacity 0.06s ease;
+        }
+        .hm-bar {
+            position: absolute;
+            background: #ff2a2a;
+            box-shadow: 0 0 4px #ff0000;
+        }
+        #damage-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 15;
+            background: radial-gradient(circle, transparent 48%, rgba(220, 20, 20, 0.78) 100%);
+            opacity: 0;
+            transition: opacity 0.18s ease;
+        }
+        #joystick-zone {
+            position: fixed;
+            left: 0;
+            bottom: 0;
+            width: 48%;
+            height: 72%;
+            z-index: 24;
+            touch-action: none;
+        }
+        #joystick-base {
+            position: absolute;
+            width: 112px;
+            height: 112px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.45);
+            background: rgba(0, 0, 0, 0.32);
+            display: none;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+        }
+        #joystick-base.idle-anchor {
+            display: block;
+            opacity: 0.6;
+        }
+        #joystick-knob {
+            position: absolute;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: rgba(245, 197, 24, 0.92);
+            border: 2px solid #ffffff;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        #look-zone {
+            position: fixed;
+            right: 0;
+            top: 0;
+            width: 56%;
+            height: 100%;
+            z-index: 23;
+            touch-action: none;
+        }
+        .hud-editable {
+            position: fixed !important;
+            z-index: 45;
+            transform-origin: center center;
+            pointer-events: auto;
+        }
+        body.hud-editing #look-zone,
+        body.hud-editing #joystick-zone {
+            pointer-events: none !important;
+        }
+        body.hud-editing .hud-editable {
+            outline: 2px dashed rgba(255, 255, 255, 0.65);
+            outline-offset: 3px;
+            cursor: grab;
+        }
+        body.hud-editing .hud-editable * {
+            pointer-events: none !important;
+        }
+        body.hud-editing .hud-editable.hud-selected {
+            outline: 3px solid #f5c518;
+            box-shadow: 0 0 18px rgba(245, 197, 24, 0.85);
+            z-index: 55;
+        }
+        body.hud-editing .hud-editable.hud-selected::after {
+            content: attr(data-hud-label);
+            position: absolute;
+            top: -22px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #f5c518;
+            color: #0f172a;
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 4px;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        #hud-edit-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 38;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+        #hud-edit-bar.dock-bottom {
+            top: auto !important;
+            bottom: 8px !important;
+        }
+        #hud-edit-bar {
+            width: 284px;
+            max-width: calc(100vw - 16px);
+            touch-action: none;
+        }
+        #hud-edit-bar.box-s {
+            width: 224px;
+        }
+        #hud-edit-bar.box-m {
+            width: 284px;
+        }
+        #hud-edit-bar.box-l {
+            width: 356px;
+        }
+        #hud-edit-bar.is-collapsed .hud-edit-body {
+            display: none;
+        }
+        #hud-edit-handle {
+            cursor: grab;
+            touch-action: none;
+        }
+        #hud-edit-handle:active {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body>
+    <!-- Dismissible Error Banner with Retry -->
+    <div id="global-error-banner" class="hidden fixed top-2 left-2 right-2 z-[999] bg-red-900/95 border border-red-400 text-white text-xs px-3 py-2 rounded-lg flex items-center justify-between gap-2 shadow-lg">
+        <span id="global-error-text" class="truncate"></span>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-retry-error" type="button" class="text-slate-950 font-bold px-2 py-0.5 bg-amber-400 rounded">RETRY</button>
+            <button id="btn-dismiss-error" type="button" class="text-white font-bold px-2 py-0.5 bg-red-700 rounded">&times;</button>
+        </div>
+    </div>
+
+    <!-- 3D Game Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Damage Vignette -->
+    <div id="damage-vignette"></div>
+
+    <!-- Crosshair -->
+    <div id="crosshair" class="hidden">
+        <div class="ch-line" style="width:2px;height:9px;top:-15px;left:-1px;"></div>
+        <div class="ch-line" style="width:2px;height:9px;top:6px;left:-1px;"></div>
+        <div class="ch-line" style="width:9px;height:2px;left:-15px;top:-1px;"></div>
+        <div class="ch-line" style="width:9px;height:2px;left:6px;top:-1px;"></div>
+        <div style="position:absolute;width:3px;height:3px;background:#f5c518;border-radius:50%;top:-1.5px;left:-1.5px;"></div>
+    </div>
+
+    <!-- Hitmarker -->
+    <div id="hitmarker">
+        <div class="hm-bar" style="width:2px;height:10px;left:13px;top:0;"></div>
+        <div class="hm-bar" style="width:2px;height:10px;left:13px;bottom:0;"></div>
+        <div class="hm-bar" style="width:10px;height:2px;top:13px;left:0;"></div>
+        <div class="hm-bar" style="width:10px;height:2px;top:13px;right:0;"></div>
+    </div>
+
+    <!-- Start Screen (Instant PLAY & Settings) -->
+    <div id="start-screen" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+        <button id="btn-start-settings" type="button" class="absolute top-4 right-4 hud-btn w-11 h-11 rounded-lg flex items-center justify-center text-white" aria-label="Settings">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+        </button>
+        <div class="mb-2 text-xs font-bold tracking-[0.28em] text-amber-400 uppercase">Mobile Tactical FPS</div>
+        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-wider text-white mb-2">TACTICAL <span class="text-amber-400">STRIKE</span> 3D</h1>
+        <p class="text-xs sm:text-sm text-slate-300 max-w-xs mb-6">
+            Slide, Jump, Reload, Swap (M4 &amp; MP5), ADS, Fire-and-Drag aiming, and customizable HUD.
+        </p>
+        <button id="btn-play" type="button" class="w-full max-w-xs py-4 rounded-xl bg-amber-400 active:bg-amber-300 text-slate-950 font-extrabold text-2xl tracking-widest shadow-lg shadow-amber-400/25">
+            PLAY
+        </button>
+        <div id="error-box" class="hidden mt-4 max-w-xs p-3 rounded-lg bg-red-950/90 border border-red-500/50 text-red-200 text-xs text-left"></div>
+    </div>
+
+    <!-- Active Gameplay HUD -->
+    <div id="hud" class="hidden fixed inset-0 pointer-events-none z-30">
+        <div id="joystick-zone" class="pointer-events-auto">
+            <div id="joystick-base">
+                <div id="joystick-knob"></div>
+            </div>
+        </div>
+        <div id="look-zone" class="pointer-events-auto"></div>
+
+        <!-- Top Bar -->
+        <div class="absolute top-3 left-3 right-3 flex justify-between items-start z-40">
+            <div class="flex items-center gap-3 bg-slate-900/75 border border-white/20 px-3 py-1.5 rounded-lg backdrop-blur-sm">
+                <div class="text-center">
+                    <div class="text-[10px] text-amber-400 font-bold tracking-wider">KILLS</div>
+                    <div id="hud-kills" class="text-2xl font-bold leading-none">0</div>
+                </div>
+                <div class="w-px h-7 bg-white/15"></div>
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-300 font-bold tracking-wider">SCORE</div>
+                    <div id="hud-score" class="text-2xl font-bold leading-none">0</div>
+                </div>
+            </div>
+            <button id="btn-settings" type="button" class="pointer-events-auto hud-btn w-11 h-11 rounded-lg flex items-center justify-center text-white" aria-label="Settings">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Editable Controls (Thumb-Zone Default Placement) -->
+        <div id="wrap-slide" data-hud-label="SLIDE" class="hud-editable" style="left: 28px; bottom: 176px;">
+            <button id="btn-slide" type="button" class="pointer-events-auto hud-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-white">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path>
+                </svg>
+                <span class="text-[10px] font-bold leading-none mt-0.5">SLIDE</span>
+            </button>
+        </div>
+
+        <div id="wrap-joystick" data-hud-label="JOYSTICK" class="hud-editable" style="left: 88px; bottom: 96px; width: 112px; height: 112px; border-radius: 9999px; border: 1.5px dashed rgba(245,197,24,0.55); background: rgba(15,23,35,0.28); display: flex; align-items: center; justify-content: center;">
+            <span class="text-[10px] font-bold tracking-wider text-amber-300/90 pointer-events-none">MOVE</span>
+        </div>
+
+        <!-- Bottom Center: Health & Weapon Card -->
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 w-44 sm:w-64 z-40">
+            <div class="w-full bg-slate-900/75 border border-white/20 rounded-md p-1 backdrop-blur-sm">
+                <div class="flex justify-between items-center text-[10px] font-bold px-1 mb-0.5">
+                    <span class="text-emerald-400">HP</span>
+                    <span id="hud-hp-text">100</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded overflow-hidden">
+                    <div id="hud-hp-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+            </div>
+            <button id="btn-switch-card" type="button" class="pointer-events-auto w-full flex items-center justify-between bg-slate-900/75 border border-white/20 px-2.5 py-1 rounded-lg backdrop-blur-sm">
+                <div class="text-left">
+                    <div id="hud-weapon-name" class="text-xs sm:text-sm font-bold text-amber-400 leading-tight">M4 TACTICAL</div>
+                    <div class="text-[9px] text-slate-300 leading-none">TAP TO SWAP</div>
+                </div>
+                <div class="text-right leading-none">
+                    <span id="hud-ammo-mag" class="text-xl sm:text-2xl font-bold text-white">30</span>
+                    <span class="text-slate-400 text-xs">/</span>
+                    <span id="hud-ammo-res" class="text-xs font-semibold text-slate-300">120</span>
+                </div>
+            </button>
+        </div>
+
+        <!-- Right Side Editable Controls (Thumb-Zone Default Placement) -->
+        <div id="wrap-switch" data-hud-label="SWAP" class="hud-editable" style="right: 108px; bottom: 188px;">
+            <button id="btn-switch" type="button" class="pointer-events-auto hud-btn w-12 h-12 rounded-full flex flex-col items-center justify-center text-white">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                </svg>
+                <span class="text-[9px] font-bold leading-none">SWAP</span>
+            </button>
+        </div>
+        <div id="wrap-reload" data-hud-label="RELOAD" class="hud-editable" style="right: 36px; bottom: 194px;">
+            <button id="btn-reload" type="button" class="pointer-events-auto hud-btn w-12 h-12 rounded-full flex flex-col items-center justify-center text-white">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                <span class="text-[9px] font-bold leading-none">RLD</span>
+            </button>
+        </div>
+        <div id="wrap-ads" data-hud-label="ADS" class="hud-editable" style="right: 138px; bottom: 108px;">
+            <button id="btn-ads" type="button" class="pointer-events-auto hud-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-white">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="7"></circle>
+                    <path stroke-linecap="round" d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+                </svg>
+                <span class="text-[10px] font-bold leading-none">ADS</span>
+            </button>
+        </div>
+        <div id="wrap-fire" data-hud-label="FIRE" class="hud-editable" style="right: 34px; bottom: 98px;">
+            <button id="btn-fire" type="button" class="pointer-events-auto hud-btn-fire w-20 h-20 rounded-full flex flex-col items-center justify-center text-slate-950 font-bold">
+                <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"></circle>
+                    <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <span class="text-xs font-extrabold tracking-wider leading-none mt-0.5">FIRE</span>
+            </button>
+        </div>
+        <div id="wrap-jump" data-hud-label="JUMP" class="hud-editable" style="right: 44px; bottom: 32px;">
+            <button id="btn-jump" type="button" class="pointer-events-auto hud-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-white">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"></path>
+                </svg>
+                <span class="text-[10px] font-bold leading-none">JUMP</span>
+            </button>
+        </div>
+
+        <div id="reload-msg" class="hidden fixed top-[58%] left-1/2 -translate-x-1/2 bg-black/75 text-amber-400 px-3 py-1 rounded text-xs font-bold tracking-widest border border-amber-400/50 z-40">
+            RELOADING...
+        </div>
+    </div>
+
+    <!-- HUD Layout Editor Bar -->
+    <div id="hud-edit-grid" class="hidden"></div>
+    <div id="hud-edit-bar" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[60] bg-slate-950/92 border border-amber-400/70 rounded-xl p-2 shadow-2xl backdrop-blur-md box-m">
+        <div id="hud-edit-handle" class="flex items-center justify-between gap-1.5 pb-1.5 border-b border-white/10 select-none">
+            <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-amber-400 text-xs leading-none">&#10247;</span>
+                <span class="text-[11px] font-extrabold tracking-wide text-amber-400 uppercase truncate">Ayusan</span>
+                <span id="hud-edit-selected-label" class="text-[10px] bg-slate-800 text-white px-1.5 py-0.5 rounded border border-white/15 shrink-0">FIRE</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-box-size="s" class="hud-size-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-white/15">S</button>
+                <button type="button" data-box-size="m" class="hud-size-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-400 text-slate-950">M</button>
+                <button type="button" data-box-size="l" class="hud-size-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-white/15">L</button>
+                <button id="btn-hud-collapse" type="button" class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-slate-800 text-amber-300 border border-amber-400/40" aria-label="Minimize box">&minus;</button>
+                <button id="btn-hud-save" type="button" class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-400 text-slate-950">SAVE</button>
+            </div>
+        </div>
+
+        <div class="hud-edit-body pt-1.5 space-y-1.5">
+            <!-- Quick Presets & Fine-Tune Nudge Arrows -->
+            <div class="flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1">
+                    <button type="button" data-preset="2thumb" class="hud-preset-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-200 border border-white/15">2T</button>
+                    <button type="button" data-preset="3thumb" class="hud-preset-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-200 border border-white/15">3T</button>
+                    <button type="button" data-preset="claw" class="hud-preset-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-200 border border-white/15">4T</button>
+                    <button id="btn-hud-snap" type="button" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-400 text-slate-950">SNAP</button>
+                    <button id="btn-hud-reset" type="button" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-200 border border-white/20">RST</button>
+                </div>
+                <div class="flex items-center gap-0.5">
+                    <button type="button" data-nudge="up" class="hud-nudge-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-amber-300 border border-amber-400/40">&uarr;</button>
+                    <button type="button" data-nudge="down" class="hud-nudge-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-amber-300 border border-amber-400/40">&darr;</button>
+                    <button type="button" data-nudge="left" class="hud-nudge-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-amber-300 border border-amber-400/40">&larr;</button>
+                    <button type="button" data-nudge="right" class="hud-nudge-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-amber-300 border border-amber-400/40">&rarr;</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <div class="flex justify-between text-[9px] font-bold text-slate-300 mb-0.5">
+                        <span>SCALE</span>
+                        <span id="hud-scale-val" class="text-amber-400">1.00x</span>
+                    </div>
+                    <input id="hud-scale-slider" type="range" min="0.7" max="1.4" step="0.05" value="1.0" class="w-full accent-amber-400 h-1.5 bg-slate-700 rounded-lg">
+                </div>
+                <div>
+                    <div class="flex justify-between text-[9px] font-bold text-slate-300 mb-0.5">
+                        <span>OPACITY</span>
+                        <span id="hud-opacity-val" class="text-amber-400">100%</span>
+                    </div>
+                    <input id="hud-opacity-slider" type="range" min="0.3" max="1.0" step="0.05" value="1.0" class="w-full accent-amber-400 h-1.5 bg-slate-700 rounded-lg">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-amber-400/40 rounded-xl w-full max-w-sm p-5 shadow-2xl max-h-[90vh] overflow-y-auto" style="touch-action: pan-y;">
+            <div class="flex justify-between items-center border-b border-white/15 pb-3 mb-4">
+                <h2 class="text-2xl font-bold tracking-wider text-amber-400">SETTINGS</h2>
+                <button id="btn-close-settings" type="button" class="text-slate-300 hover:text-white text-3xl leading-none px-2">&times;</button>
+            </div>
+
+            <!-- Graphics Quality -->
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">Graphics Quality</label>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" data-gfx="low" class="gfx-btn py-2 rounded-lg font-bold text-sm border border-white/20 bg-slate-800">LOW</button>
+                    <button type="button" data-gfx="medium" class="gfx-btn py-2 rounded-lg font-bold text-sm border border-amber-400 bg-amber-400 text-slate-950">MEDIUM</button>
+                    <button type="button" data-gfx="high" class="gfx-btn py-2 rounded-lg font-bold text-sm border border-white/20 bg-slate-800">HIGH</button>
+                </div>
+                <p id="gfx-desc" class="text-[11px] text-slate-400 mt-1.5">Medium: Balanced resolution and fog for smooth mobile gameplay.</p>
+            </div>
+
+            <!-- Look Sensitivity -->
+            <div class="mb-3">
+                <div class="flex justify-between items-center mb-1">
+                    <label for="sens-slider" class="text-xs font-bold text-slate-300 uppercase tracking-wider">Look Sensitivity</label>
+                    <span id="sens-val" class="text-sm font-bold text-amber-400">1.0x</span>
+                </div>
+                <input id="sens-slider" type="range" min="0.3" max="2.5" step="0.1" value="1.0" class="w-full accent-amber-400 h-2 bg-slate-700 rounded-lg">
+            </div>
+
+            <!-- ADS Sensitivity -->
+            <div class="mb-4">
+                <div class="flex justify-between items-center mb-1">
+                    <label for="ads-sens-slider" class="text-xs font-bold text-slate-300 uppercase tracking-wider">ADS Sensitivity</label>
+                    <span id="ads-sens-val" class="text-sm font-bold text-amber-400">0.6x</span>
+                </div>
+                <input id="ads-sens-slider" type="range" min="0.2" max="2.0" step="0.1" value="0.6" class="w-full accent-amber-400 h-2 bg-slate-700 rounded-lg">
+            </div>
+
+            <!-- Auto-Sprint Toggle -->
+            <div class="flex items-center justify-between bg-slate-800/80 border border-white/10 rounded-lg px-3 py-2.5 mb-3">
+                <div>
+                    <div class="text-sm font-bold text-white leading-tight">Auto-Sprint</div>
+                    <div class="text-[11px] text-slate-400">Sprint automatically at full joystick push</div>
+                </div>
+                <button id="btn-autosprint" type="button" class="px-3 py-1 rounded text-xs font-bold bg-amber-400 text-slate-950">ON</button>
+            </div>
+
+            <!-- Ayusan ng mga Pindutan -->
+            <button id="btn-customize-hud" type="button" class="w-full py-2.5 mb-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-300 font-bold tracking-wider text-sm flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+                </svg>
+                AYUSAN NG MGA PINDUTAN (HUD)
+            </button>
+            <button id="btn-settings-reset-hud" type="button" class="w-full py-2 mb-4 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-white/20 text-slate-200 font-bold tracking-wider text-xs">
+                RESET BUTTONS TO DEFAULT
+            </button>
+
+            <button id="btn-resume" type="button" class="w-full py-3 rounded-lg bg-amber-400 active:bg-amber-300 text-slate-950 font-extrabold tracking-widest text-lg">
+                RESUME
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const errorBanner = document.getElementById('global-error-banner');
+            const errorBannerText = document.getElementById('global-error-text');
+            const errorBox = document.getElementById('error-box');
+            const settingsModal = document.getElementById('settings-modal');
+            const startScreen = document.getElementById('start-screen');
+            const hudEl = document.getElementById('hud');
+
+            document.getElementById('btn-dismiss-error').addEventListener('click', function () {
+                errorBanner.classList.add('hidden');
+            });
+
+            function showError(msg) {
+                errorBox.textContent = msg;
+                errorBox.classList.remove('hidden');
+                errorBannerText.textContent = msg;
+                errorBanner.classList.remove('hidden');
+            }
+
+            window.onerror = function (msg) {
+                showError('Error: ' + msg);
+                return false;
+            };
+
+            let gameState = null;
+            let gameInitialized = false;
+            let wantToPlay = false;
+            let startMatchFn = null;
+
+            function openSettings() {
+                if (gameState) gameState.paused = true;
+                settingsModal.classList.remove('hidden');
+            }
+            function closeSettings() {
+                if (gameState) gameState.paused = false;
+                settingsModal.classList.add('hidden');
+            }
+
+            document.getElementById('btn-start-settings').addEventListener('click', openSettings);
+            document.getElementById('btn-settings').addEventListener('click', openSettings);
+            document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+            document.getElementById('btn-resume').addEventListener('click', closeSettings);
+
+            document.getElementById('btn-play').addEventListener('click', function () {
+                wantToPlay = true;
+                if (startMatchFn) {
+                    startMatchFn();
+                } else {
+                    tryInitGame();
+                }
+            });
+
+            document.getElementById('btn-retry-error').addEventListener('click', function () {
+                errorBanner.classList.add('hidden');
+                errorBox.classList.add('hidden');
+                gameInitialized = false;
+                tryInitGame();
+            });
+
+            function tryInitGame() {
+                if (gameInitialized) return;
+                if (!window.THREE) {
+                    setTimeout(function () {
+                        if (!window.THREE) {
+                            showError('Three.js failed to load. Tap RETRY or check connection.');
+                        } else {
+                            tryInitGame();
+                        }
+                    }, 450);
+                    return;
+                }
+                gameInitialized = true;
+                try {
+                    initGame();
+                } catch (err) {
+                    showError('WebGL/3D init failed: ' + err.message);
+                }
+            }
+
+            window.addEventListener('load', tryInitGame);
+            setTimeout(tryInitGame, 120);
+
+            function initGame() {
+                const canvas = document.getElementById('game-canvas');
+                const renderer = new THREE.WebGLRenderer({
+                    canvas: canvas,
+                    antialias: false,
+                    powerPreference: 'default',
+                    preserveDrawingBuffer: false
+                });
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+                renderer.setSize(window.innerWidth, window.innerHeight, false);
+                renderer.setClearColor(0x87ceeb, 1);
+
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x87ceeb);
+                scene.fog = new THREE.Fog(0x87ceeb, 20, 75);
+
+                const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 120);
+                scene.add(camera);
+
+                // Web Audio API SFX (unlocked on first tap)
+                let audioCtx = null;
+                function unlockAudio() {
+                    try {
+                        if (!audioCtx) {
+                            const AC = window.AudioContext || window.webkitAudioContext;
+                            if (AC) audioCtx = new AC();
+                        }
+                        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                    } catch (e) {}
+                }
+
+                function playSound(type) {
+                    if (!audioCtx) return;
+                    try {
+                        const now = audioCtx.currentTime;
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        if (type === 'shoot_ar' || type === 'shoot_smg') {
+                            osc.type = 'sawtooth';
+                            osc.frequency.setValueAtTime(type === 'shoot_ar' ? 165 : 235, now);
+                            osc.frequency.exponentialRampToValueAtTime(42, now + 0.08);
+                            gain.gain.setValueAtTime(0.16, now);
+                            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+                            osc.connect(gain); gain.connect(audioCtx.destination);
+                            osc.start(now); osc.stop(now + 0.095);
+                        } else if (type === 'hit') {
+                            osc.type = 'triangle';
+                            osc.frequency.setValueAtTime(1400, now);
+                            osc.frequency.exponentialRampToValueAtTime(750, now + 0.05);
+                            gain.gain.setValueAtTime(0.15, now);
+                            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.055);
+                            osc.connect(gain); gain.connect(audioCtx.destination);
+                            osc.start(now); osc.stop(now + 0.06);
+                        } else if (type === 'reload') {
+                            osc.type = 'square';
+                            osc.frequency.setValueAtTime(420, now);
+                            osc.frequency.setValueAtTime(640, now + 0.07);
+                            gain.gain.setValueAtTime(0.08, now);
+                            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+                            osc.connect(gain); gain.connect(audioCtx.destination);
+                            osc.start(now); osc.stop(now + 0.17);
+                        } else if (type === 'slide') {
+                            osc.type = 'triangle';
+                            osc.frequency.setValueAtTime(180, now);
+                            osc.frequency.exponentialRampToValueAtTime(60, now + 0.22);
+                            gain.gain.setValueAtTime(0.12, now);
+                            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                            osc.connect(gain); gain.connect(audioCtx.destination);
+                            osc.start(now); osc.stop(now + 0.23);
+                        } else if (type === 'jump') {
+                            osc.type = 'sine';
+                            osc.frequency.setValueAtTime(150, now);
+                            osc.frequency.exponentialRampToValueAtTime(300, now + 0.09);
+                            gain.gain.setValueAtTime(0.09, now);
+                            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                            osc.connect(gain); gain.connect(audioCtx.destination);
+                            osc.start(now); osc.stop(now + 0.11);
+                        }
+                    } catch (e) {}
+                }
+
+                // Lighting
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+                scene.add(ambientLight);
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                dirLight.position.set(22, 40, 18);
+                scene.add(dirLight);
+
+                // Game State
+                const state = {
+                    playing: false,
+                    paused: false,
+                    hp: 100,
+                    maxHp: 100,
+                    lastDamageTime: 0,
+                    kills: 0,
+                    score: 0,
+                    currentWeapon: 0,
+                    lookSens: 1.0,
+                    adsSens: 0.6,
+                    autoSprint: true,
+                    pos: new THREE.Vector3(0, 1.7, 18),
+                    velY: 0,
+                    yaw: 0,
+                    pitch: 0,
+                    onGround: true,
+                    isSliding: false,
+                    slideTimer: 0,
+                    isADS: false,
+                    isFiring: false,
+                    isReloading: false,
+                    reloadTimer: 0,
+                    lastShotTime: 0,
+                    recoilKick: 0
+                };
+                gameState = state;
+
+                const weapons = [
+                    { name: 'M4 TACTICAL', sound: 'shoot_ar', fireRate: 115, damage: 30, magSize: 30, mag: 30, reserve: 120, reloadTime: 1.35, fovADS: 46 },
+                    { name: 'MP5 SMG', sound: 'shoot_smg', fireRate: 78, damage: 22, magSize: 35, mag: 35, reserve: 140, reloadTime: 1.05, fovADS: 52 }
+                ];
+
+                const colliders = [];
+                const enemies = [];
+                const tracers = [];
+                const joyInput = { x: 0, y: 0 };
+
+                // Independent multi-touch identifiers
+                let joyTouchId = null;
+                let lookTouchId = null;
+                let fireTouchId = null;
+                let adsTouchId = null;
+                let joyOrigin = { x: 0, y: 0 };
+                let lastLook = { x: 0, y: 0 };
+                let lastFireTouch = { x: 0, y: 0 };
+
+                // Arena
+                const gridCanvas = document.createElement('canvas');
+                gridCanvas.width = 128; gridCanvas.height = 128;
+                const gctx = gridCanvas.getContext('2d');
+                gctx.fillStyle = '#5d656e';
+                gctx.fillRect(0, 0, 128, 128);
+                gctx.strokeStyle = '#737c86';
+                gctx.lineWidth = 4;
+                gctx.strokeRect(2, 2, 124, 124);
+                const floorTex = new THREE.CanvasTexture(gridCanvas);
+                floorTex.wrapS = THREE.RepeatWrapping;
+                floorTex.wrapT = THREE.RepeatWrapping;
+                floorTex.repeat.set(22, 22);
+
+                const floor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(70, 70),
+                    new THREE.MeshLambertMaterial({ map: floorTex })
+                );
+                floor.rotation.x = -Math.PI / 2;
+                scene.add(floor);
+
+                function addBox(w, h, d, x, y, z, color) {
+                    const mesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(w, h, d),
+                        new THREE.MeshLambertMaterial({ color: color })
+                    );
+                    mesh.position.set(x, y, z);
+                    scene.add(mesh);
+                    colliders.push(new THREE.Box3().setFromObject(mesh));
+                    return mesh;
+                }
+
+                addBox(64, 6, 2, 0, 3, -32, 0x3b424a);
+                addBox(64, 6, 2, 0, 3, 32, 0x3b424a);
+                addBox(2, 6, 64, -32, 3, 0, 0x3b424a);
+                addBox(2, 6, 64, 32, 3, 0, 0x3b424a);
+                addBox(8, 3.2, 8, 0, 1.6, 0, 0x9b8e7b);
+                addBox(5.5, 1.2, 1.2, 0, 0.6, 12, 0xa8b0b8);
+                addBox(5.5, 1.2, 1.2, 0, 0.6, -12, 0xa8b0b8);
+                addBox(2.4, 1.8, 2.4, -12, 0.9, -12, 0x8f6b47);
+                addBox(2.4, 1.8, 2.4, 12, 0.9, 12, 0x8f6b47);
+                addBox(2.4, 1.8, 2.4, 12, 0.9, -14, 0x8f6b47);
+                addBox(2.4, 1.8, 2.4, -14, 0.9, 12, 0x8f6b47);
+                addBox(7, 6.5, 12, -21, 3.25, 0, 0x626b75);
+                addBox(7, 6.5, 12, 21, 3.25, 0, 0x626b75);
+
+                // Weapon Viewmodels
+                const weaponGroup = new THREE.Group();
+                camera.add(weaponGroup);
+
+                const m4Model = new THREE.Group();
+                m4Model.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.58), new THREE.MeshLambertMaterial({ color: 0x22272e })));
+                const m4Barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 6), new THREE.MeshLambertMaterial({ color: 0x111111 }));
+                m4Barrel.rotation.x = Math.PI / 2;
+                m4Barrel.position.set(0, 0.02, -0.44);
+                m4Model.add(m4Barrel);
+                const m4Sight = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.08), new THREE.MeshBasicMaterial({ color: 0xf5c518 }));
+                m4Sight.position.set(0, 0.09, -0.08);
+                m4Model.add(m4Sight);
+                weaponGroup.add(m4Model);
+
+                const mp5Model = new THREE.Group();
+                mp5Model.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.42), new THREE.MeshLambertMaterial({ color: 0x3f3936 })));
+                const mp5Barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 6), new THREE.MeshLambertMaterial({ color: 0x141414 }));
+                mp5Barrel.rotation.x = Math.PI / 2;
+                mp5Barrel.position.set(0, 0.015, -0.28);
+                mp5Model.add(mp5Barrel);
+                const mp5Sight = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.04, 0.06), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+                mp5Sight.position.set(0, 0.08, -0.05);
+                mp5Model.add(mp5Sight);
+                mp5Model.visible = false;
+                weaponGroup.add(mp5Model);
+
+                const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.085, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffdd44 }));
+                muzzleFlash.position.set(0, 0.02, -0.62);
+                muzzleFlash.visible = false;
+                weaponGroup.add(muzzleFlash);
+
+                const hipPos = new THREE.Vector3(0.27, -0.24, -0.48);
+                const adsPos = new THREE.Vector3(0, -0.15, -0.34);
+                weaponGroup.position.copy(hipPos);
+
+                // AI Bots
+                const spawnPoints = [[-16, -20], [16, -20], [0, -24], [-18, 18], [18, 18]];
+                function createBot(x, z) {
+                    const group = new THREE.Group();
+                    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+                    const headMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+                    const legMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+
+                    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.28), legMat);
+                    legL.position.set(-0.18, 0.35, 0);
+                    group.add(legL);
+                    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.28), legMat);
+                    legR.position.set(0.18, 0.35, 0);
+                    group.add(legR);
+                    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.95, 0.42), bodyMat);
+                    body.position.y = 1.15;
+                    group.add(body);
+                    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), headMat);
+                    head.position.y = 1.85;
+                    group.add(head);
+                    const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.12), new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide }));
+                    hpBg.position.y = 2.3;
+                    group.add(hpBg);
+                    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.08), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+                    hpFill.position.set(0, 2.3, 0.01);
+                    group.add(hpFill);
+
+                    group.position.set(x, 0, z);
+                    scene.add(group);
+                    return {
+                        group: group, body: body, head: head, bodyMat: bodyMat, hpFill: hpFill,
+                        hp: 100, maxHp: 100, flashTimer: 0, lastShot: 0,
+                        moveDir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(),
+                        dirTimer: 1.5
+                    };
+                }
+
+                for (let i = 0; i < 4; i++) {
+                    enemies.push(createBot(spawnPoints[i][0], spawnPoints[i][1]));
+                }
+
+                function respawnBot(bot) {
+                    const sp = spawnPoints[Math.floor(Math.random() * spawnPoints.length)];
+                    bot.group.position.set(sp[0] + (Math.random() - 0.5) * 3, 0, sp[1] + (Math.random() - 0.5) * 3);
+                    bot.hp = bot.maxHp;
+                    bot.hpFill.scale.x = 1;
+                }
+
+                function updateWeaponHUD() {
+                    const w = weapons[state.currentWeapon];
+                    document.getElementById('hud-weapon-name').textContent = w.name;
+                    document.getElementById('hud-ammo-mag').textContent = w.mag;
+                    document.getElementById('hud-ammo-res').textContent = w.reserve;
+                    m4Model.visible = (state.currentWeapon === 0);
+                    mp5Model.visible = (state.currentWeapon === 1);
+                    muzzleFlash.position.z = (state.currentWeapon === 0) ? -0.62 : -0.38;
+                }
+
+                function switchWeapon() {
+                    if (state.isReloading) return;
+                    state.currentWeapon = (state.currentWeapon + 1) % weapons.length;
+                    playSound('reload');
+                    updateWeaponHUD();
+                }
+
+                function startReload() {
+                    const w = weapons[state.currentWeapon];
+                    if (state.isReloading || w.mag === w.magSize || w.reserve <= 0) return;
+                    state.isReloading = true;
+                    state.reloadTimer = w.reloadTime;
+                    document.getElementById('reload-msg').classList.remove('hidden');
+                    playSound('reload');
+                }
+
+                function triggerHitmarker() {
+                    const hm = document.getElementById('hitmarker');
+                    hm.style.opacity = '1';
+                    setTimeout(function () { hm.style.opacity = '0'; }, 85);
+                    playSound('hit');
+                }
+
+                function fireWeapon() {
+                    const now = performance.now();
+                    const w = weapons[state.currentWeapon];
+                    if (state.isReloading || now - state.lastShotTime < w.fireRate) return;
+                    if (w.mag <= 0) { startReload(); return; }
+
+                    state.lastShotTime = now;
+                    w.mag--;
+                    updateWeaponHUD();
+                    playSound(w.sound);
+
+                    // Zero upward camera climb: weapon kickback only
+                    state.recoilKick = 0.095;
+                    muzzleFlash.visible = true;
+                    setTimeout(function () { muzzleFlash.visible = false; }, 45);
+
+                    const raycaster = new THREE.Raycaster();
+                    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+                    const targets = [];
+                    enemies.forEach(function (b) { targets.push(b.body, b.head); });
+                    const hits = raycaster.intersectObjects(targets);
+
+                    if (hits.length > 0) {
+                        const hitObj = hits[0].object;
+                        const bot = enemies.find(function (b) { return b.body === hitObj || b.head === hitObj; });
+                        if (bot) {
+                            const isHead = (hitObj === bot.head);
+                            bot.hp -= isHead ? w.damage * 1.8 : w.damage;
+                            bot.hpFill.scale.x = Math.max(0, bot.hp / bot.maxHp);
+                            bot.bodyMat.color.setHex(0xffffff);
+                            bot.flashTimer = 0.08;
+                            triggerHitmarker();
+                            if (bot.hp <= 0) {
+                                state.kills++;
+                                state.score += isHead ? 150 : 100;
+                                document.getElementById('hud-kills').textContent = state.kills;
+                                document.getElementById('hud-score').textContent = state.score;
+                                respawnBot(bot);
+                            }
+                        }
+                    }
+
+                    const startPos = new THREE.Vector3();
+                    muzzleFlash.getWorldPosition(startPos);
+                    const dir = new THREE.Vector3();
+                    camera.getWorldDirection(dir);
+                    const endPos = startPos.clone().add(dir.multiplyScalar(hits.length > 0 ? hits[0].distance : 40));
+                    const line = new THREE.Line(
+                        new THREE.BufferGeometry().setFromPoints([startPos, endPos]),
+                        new THREE.LineBasicMaterial({ color: 0xffe066 })
+                    );
+                    scene.add(line);
+                    tracers.push({ line: line, life: 0.05 });
+                }
+
+                function triggerSlide() {
+                    if (!state.onGround || state.isSliding) return;
+                    state.isSliding = true;
+                    state.slideTimer = 0.52;
+                    playSound('slide');
+                }
+
+                function triggerJump() {
+                    if (!state.onGround) return;
+                    state.velY = 7.6;
+                    state.onGround = false;
+                    state.isSliding = false;
+                    playSound('jump');
+                }
+
+                function applyCameraDelta(dx, dy) {
+                    const sens = state.isADS ? state.adsSens : state.lookSens;
+                    const factor = 0.0046 * sens;
+                    state.yaw -= dx * factor;
+                    state.pitch -= dy * factor;
+                    state.pitch = Math.max(-1.35, Math.min(1.35, state.pitch));
+                }
+
+                // Graphics Settings
+                function applyGraphics(level) {
+                    const desc = document.getElementById('gfx-desc');
+                    document.querySelectorAll('.gfx-btn').forEach(function (b) {
+                        b.className = (b.dataset.gfx === level)
+                            ? 'gfx-btn py-2 rounded-lg font-bold text-sm border border-amber-400 bg-amber-400 text-slate-950'
+                            : 'gfx-btn py-2 rounded-lg font-bold text-sm border border-white/20 bg-slate-800';
+                    });
+                    if (level === 'low') {
+                        renderer.setPixelRatio(0.75);
+                        scene.fog.near = 14; scene.fog.far = 50;
+                        ambientLight.intensity = 1.0; dirLight.intensity = 0.5;
+                        desc.textContent = 'Low: Fastest FPS for low-end mobile phones.';
+                    } else if (level === 'medium') {
+                        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+                        scene.fog.near = 20; scene.fog.far = 75;
+                        ambientLight.intensity = 0.9; dirLight.intensity = 0.8;
+                        desc.textContent = 'Medium: Balanced resolution and fog for smooth mobile gameplay.';
+                    } else {
+                        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+                        scene.fog.near = 30; scene.fog.far = 110;
+                        ambientLight.intensity = 0.85; dirLight.intensity = 1.0;
+                        desc.textContent = 'High: Crisp mobile resolution and extended draw distance.';
+                    }
+                    renderer.setSize(window.innerWidth, window.innerHeight, false);
+                }
+
+                // HUD Layout Editor ("Ayusan ng mga Pindutan")
+                const HUD_STORAGE_KEY = 'tactical_strike_3d_hud_v2';
+                const HUD_BOX_STORAGE_KEY = 'tactical_strike_3d_hud_box_v1';
+                const hudButtons = [
+                    { id: 'joystick', el: document.getElementById('wrap-joystick'), label: 'JOYSTICK' },
+                    { id: 'slide', el: document.getElementById('wrap-slide'), label: 'SLIDE' },
+                    { id: 'jump', el: document.getElementById('wrap-jump'), label: 'JUMP' },
+                    { id: 'fire', el: document.getElementById('wrap-fire'), label: 'FIRE' },
+                    { id: 'ads', el: document.getElementById('wrap-ads'), label: 'ADS' },
+                    { id: 'reload', el: document.getElementById('wrap-reload'), label: 'RELOAD' },
+                    { id: 'switch', el: document.getElementById('wrap-switch'), label: 'SWAP' }
+                ];
+
+                function buildPresetLayout(presetName) {
+                    const vw = Math.max(320, window.innerWidth);
+                    const vh = Math.max(320, window.innerHeight);
+                    const isLandscape = vw >= vh;
+                    const padX = Math.max(24, vw * 0.05);
+                    const padY = Math.max(24, vh * 0.07);
+
+                    const clampPos = function (x, y, w, h) {
+                        return {
+                            xPct: Math.max(padX, Math.min(vw - w - padX, x)) / vw,
+                            yPct: Math.max(padY, Math.min(vh - h - padY, y)) / vh,
+                            scale: 1.0,
+                            opacity: 1.0
+                        };
+                    };
+
+                    if (presetName === 'claw') {
+                        return {
+                            joystick: clampPos(padX + 12, vh - 172, 112, 112),
+                            slide: clampPos(padX + 132, vh - 126, 56, 56),
+                            ads: clampPos(padX + 12, vh - 248, 56, 56),
+                            fire: clampPos(vw - padX - 108, vh - 166, 80, 80),
+                            jump: clampPos(vw - padX - 168, vh - 124, 56, 56),
+                            reload: clampPos(vw - padX - 96, vh - 242, 48, 48),
+                            switch: clampPos(vw - padX - 156, vh - 242, 48, 48)
+                        };
+                    }
+                    if (presetName === '3thumb') {
+                        return {
+                            joystick: clampPos(padX + 14, vh - 168, 112, 112),
+                            slide: clampPos(padX, vh - 244, 56, 56),
+                            ads: clampPos(vw - padX - 172, vh - 156, 56, 56),
+                            fire: clampPos(vw - padX - 106, vh - 168, 80, 80),
+                            jump: clampPos(vw - padX - 88, vh - 90, 56, 56),
+                            reload: clampPos(vw - padX - 78, vh - 236, 48, 48),
+                            switch: clampPos(vw - padX - 142, vh - 230, 48, 48)
+                        };
+                    }
+                    return {
+                        joystick: clampPos(padX + (isLandscape ? 28 : 10), vh - 176, 112, 112),
+                        slide: clampPos(padX, vh - 248, 56, 56),
+                        fire: clampPos(vw - padX - 104, vh - 176, 80, 80),
+                        ads: clampPos(vw - padX - 178, vh - 162, 56, 56),
+                        jump: clampPos(vw - padX - 88, vh - 92, 56, 56),
+                        reload: clampPos(vw - padX - 78, vh - 242, 48, 48),
+                        switch: clampPos(vw - padX - 144, vh - 234, 48, 48)
+                    };
+                }
+
+                const defaultHudLayout = buildPresetLayout('2thumb');
+
+                function loadHudLayout() {
+                    try {
+                        const raw = localStorage.getItem(HUD_STORAGE_KEY);
+                        if (!raw) return JSON.parse(JSON.stringify(defaultHudLayout));
+                        const parsed = JSON.parse(raw);
+                        const merged = JSON.parse(JSON.stringify(defaultHudLayout));
+                        hudButtons.forEach(function (item) {
+                            const entry = parsed && parsed[item.id];
+                            if (entry && typeof entry.xPct === 'number' && typeof entry.yPct === 'number' &&
+                                Number.isFinite(entry.xPct) && Number.isFinite(entry.yPct)) {
+                                merged[item.id] = {
+                                    xPct: Math.max(0.02, Math.min(0.92, entry.xPct)),
+                                    yPct: Math.max(0.05, Math.min(0.92, entry.yPct)),
+                                    scale: (typeof entry.scale === 'number' && Number.isFinite(entry.scale))
+                                        ? Math.max(0.7, Math.min(1.4, entry.scale)) : 1.0,
+                                    opacity: (typeof entry.opacity === 'number' && Number.isFinite(entry.opacity))
+                                        ? Math.max(0.35, Math.min(1.0, entry.opacity)) : 1.0
+                                };
+                            }
+                        });
+                        return merged;
+                    } catch (e) {
+                        return JSON.parse(JSON.stringify(defaultHudLayout));
+                    }
+                }
+
+                let hudLayout = loadHudLayout();
+                let hudEditMode = false;
+                let hudSnapGrid = true;
+                let selectedHudId = 'fire';
+                let hudDragState = null;
+
+                function loadEditorBoxState() {
+                    const fallback = { size: 'm', collapsed: false, xPct: null, yPct: null };
+                    try {
+                        const raw = localStorage.getItem(HUD_BOX_STORAGE_KEY);
+                        if (!raw) return fallback;
+                        const p = JSON.parse(raw);
+                        return {
+                            size: (p.size === 's' || p.size === 'm' || p.size === 'l') ? p.size : 'm',
+                            collapsed: Boolean(p.collapsed),
+                            xPct: (typeof p.xPct === 'number' && Number.isFinite(p.xPct)) ? Math.max(0, Math.min(0.85, p.xPct)) : null,
+                            yPct: (typeof p.yPct === 'number' && Number.isFinite(p.yPct)) ? Math.max(0, Math.min(0.85, p.yPct)) : null
+                        };
+                    } catch (e) {
+                        return fallback;
+                    }
+                }
+
+                let editorBoxState = loadEditorBoxState();
+                let boxDragState = null;
+                const hudEditBar = document.getElementById('hud-edit-bar');
+                const hudEditHandle = document.getElementById('hud-edit-handle');
+                const btnHudCollapse = document.getElementById('btn-hud-collapse');
+
+                function saveEditorBoxState() {
+                    try { localStorage.setItem(HUD_BOX_STORAGE_KEY, JSON.stringify(editorBoxState)); } catch (e) {}
+                }
+
+                function applyEditorBoxState() {
+                    hudEditBar.classList.remove('box-s', 'box-m', 'box-l', 'dock-bottom');
+                    hudEditBar.classList.add('box-' + editorBoxState.size);
+                    hudEditBar.classList.toggle('is-collapsed', editorBoxState.collapsed);
+                    btnHudCollapse.innerHTML = editorBoxState.collapsed ? '+' : '&minus;';
+
+                    document.querySelectorAll('.hud-size-btn').forEach(function (btn) {
+                        const active = btn.dataset.boxSize === editorBoxState.size;
+                        btn.className = active
+                            ? 'hud-size-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-400 text-slate-950'
+                            : 'hud-size-btn px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-white/15';
+                    });
+
+                    const vw = Math.max(320, window.innerWidth);
+                    const vh = Math.max(320, window.innerHeight);
+                    if (editorBoxState.xPct !== null && editorBoxState.yPct !== null) {
+                        const rect = hudEditBar.getBoundingClientRect();
+                        const bw = rect.width || 284;
+                        const bh = rect.height || 44;
+                        const x = Math.max(8, Math.min(vw - bw - 8, editorBoxState.xPct * vw));
+                        const y = Math.max(8, Math.min(vh - bh - 8, editorBoxState.yPct * vh));
+                        hudEditBar.style.left = x + 'px';
+                        hudEditBar.style.top = y + 'px';
+                        hudEditBar.style.transform = 'none';
+                    } else {
+                        hudEditBar.style.left = '50%';
+                        hudEditBar.style.top = '10px';
+                        hudEditBar.style.transform = 'translateX(-50%)';
+                    }
+                }
+
+                function saveHudLayout() {
+                    try { localStorage.setItem(HUD_STORAGE_KEY, JSON.stringify(hudLayout)); } catch (e) {}
+                    saveEditorBoxState();
+                }
+
+                const joyZone = document.getElementById('joystick-zone');
+                const joyBase = document.getElementById('joystick-base');
+                const joyKnob = document.getElementById('joystick-knob');
+
+                function syncJoystickAnchor() {
+                    const joyWrapRect = document.getElementById('wrap-joystick').getBoundingClientRect();
+                    if (joyTouchId === null && state.playing && !hudEditMode) {
+                        joyBase.classList.add('idle-anchor');
+                        joyBase.style.display = 'block';
+                        joyBase.style.left = (joyWrapRect.left + joyWrapRect.width / 2) + 'px';
+                        joyBase.style.top = (joyWrapRect.top + joyWrapRect.height / 2) + 'px';
+                        joyKnob.style.transform = 'translate(-50%, -50%)';
+                    } else if (!state.playing) {
+                        joyBase.classList.remove('idle-anchor');
+                        joyBase.style.display = 'none';
+                    }
+                }
+
+                function applyHudLayoutToDOM() {
+                    const vw = Math.max(320, window.innerWidth);
+                    const vh = Math.max(320, window.innerHeight);
+                    hudButtons.forEach(function (item) {
+                        const def = defaultHudLayout[item.id];
+                        const cfg = hudLayout[item.id] || def;
+                        const scale = (typeof cfg.scale === 'number' && Number.isFinite(cfg.scale))
+                            ? Math.max(0.7, Math.min(1.4, cfg.scale)) : 1.0;
+                        const rect = item.el.getBoundingClientRect();
+                        const baseW = (rect.width || 60) / (scale || 1);
+                        const baseH = (rect.height || 60) / (scale || 1);
+                        const maxX = Math.max(8, vw - baseW - 8);
+                        const maxY = Math.max(8, vh - baseH - 8);
+                        let x = cfg.xPct * vw;
+                        let y = cfg.yPct * vh;
+                        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 8 || y < 8 || x > maxX || y > maxY) {
+                            x = Math.max(8, Math.min(maxX, def.xPct * vw));
+                            y = Math.max(8, Math.min(maxY, def.yPct * vh));
+                            cfg.xPct = x / vw;
+                            cfg.yPct = y / vh;
+                        }
+                        item.el.style.left = x + 'px';
+                        item.el.style.top = y + 'px';
+                        item.el.style.right = 'auto';
+                        item.el.style.bottom = 'auto';
+                        item.el.style.transform = 'scale(' + scale + ')';
+                        item.el.style.opacity = String(Math.max(0.35, Math.min(1.0, cfg.opacity)));
+                        item.el.style.visibility = 'visible';
+                        item.el.style.display = (item.id === 'joystick') ? 'flex' : 'block';
+                    });
+                    syncJoystickAnchor();
+                }
+
+                function syncHudEditorControls() {
+                    const item = hudButtons.find(function (b) { return b.id === selectedHudId; }) || hudButtons[3];
+                    const cfg = hudLayout[item.id];
+                    hudButtons.forEach(function (b) { b.el.classList.toggle('hud-selected', b.id === item.id); });
+                    document.getElementById('hud-edit-selected-label').textContent = item.label;
+                    document.getElementById('hud-scale-slider').value = cfg.scale.toFixed(2);
+                    document.getElementById('hud-opacity-slider').value = cfg.opacity.toFixed(2);
+                    document.getElementById('hud-scale-val').textContent = cfg.scale.toFixed(2) + 'x';
+                    document.getElementById('hud-opacity-val').textContent = Math.round(cfg.opacity * 100) + '%';
+
+                    const editBar = document.getElementById('hud-edit-bar');
+                    const rect = item.el.getBoundingClientRect();
+                    const nearTop = rect.top < window.innerHeight * 0.42;
+                    if (editorBoxState.xPct === null && editorBoxState.yPct === null) {
+                        hudEditBar.classList.toggle('dock-bottom', nearTop);
+                    }
+                    document.getElementById('hud-edit-grid').classList.toggle('hidden', !hudSnapGrid);
+                }
+
+                function enterHudEditMode() {
+                    startScreen.classList.add('hidden');
+                    startScreen.style.display = 'none';
+                    hudEl.classList.remove('hidden');
+                    hudEl.style.display = 'block';
+                    hudEditMode = true;
+                    state.paused = true;
+                    state.isFiring = false;
+                    state.isADS = false;
+                    btnADS.classList.remove('active-btn');
+                    btnFire.classList.remove('active-btn');
+                    adsTouchId = null;
+                    fireTouchId = null;
+                    lookTouchId = null;
+                    joyTouchId = null;
+                    joyInput.x = 0; joyInput.y = 0;
+                    joyBase.style.display = 'none';
+                    settingsModal.classList.add('hidden');
+                    document.body.classList.add('hud-editing');
+                    document.getElementById('hud-edit-grid').classList.remove('hidden');
+                    hudEditBar.classList.remove('hidden');
+                    applyHudLayoutToDOM();
+                    applyEditorBoxState();
+                    syncHudEditorControls();
+                }
+
+                function exitHudEditMode(save) {
+                    if (save) {
+                        saveHudLayout();
+                    } else {
+                        hudLayout = loadHudLayout();
+                        editorBoxState = loadEditorBoxState();
+                        applyHudLayoutToDOM();
+                    }
+                    hudEditMode = false;
+                    hudDragState = null;
+                    boxDragState = null;
+                    document.body.classList.remove('hud-editing');
+                    document.getElementById('hud-edit-grid').classList.add('hidden');
+                    hudEditBar.classList.add('hidden');
+                    hudButtons.forEach(function (b) { b.el.classList.remove('hud-selected'); });
+                    state.paused = !state.playing;
+                    if (!state.playing) {
+                        hudEl.classList.add('hidden');
+                        hudEl.style.display = 'none';
+                        startScreen.classList.remove('hidden');
+                        startScreen.style.display = 'flex';
+                    }
+                }
+
+                requestAnimationFrame(applyHudLayoutToDOM);
+
+                function isTouchInsideHudControl(clientX, clientY) {
+                    for (let i = 0; i < hudButtons.length; i++) {
+                        const r = hudButtons[i].el.getBoundingClientRect();
+                        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+
+                // Joystick touch handling
+                joyZone.addEventListener('touchstart', function (e) {
+                    if (hudEditMode) return;
+                    e.preventDefault();
+                    unlockAudio();
+                    if (joyTouchId !== null) return;
+                    const t = e.changedTouches[0];
+                    joyTouchId = t.identifier;
+                    const joyRect = document.getElementById('wrap-joystick').getBoundingClientRect();
+                    const centerX = joyRect.left + joyRect.width / 2;
+                    const centerY = joyRect.top + joyRect.height / 2;
+                    const nearAnchor = Math.hypot(t.clientX - centerX, t.clientY - centerY) < 115;
+                    joyOrigin = nearAnchor ? { x: centerX, y: centerY } : { x: t.clientX, y: t.clientY };
+                    joyBase.classList.remove('idle-anchor');
+                    joyBase.style.display = 'block';
+                    joyBase.style.left = joyOrigin.x + 'px';
+                    joyBase.style.top = joyOrigin.y + 'px';
+                    joyKnob.style.transform = 'translate(-50%, -50%)';
+                }, { passive: false });
+
+                joyZone.addEventListener('touchmove', function (e) {
+                    e.preventDefault();
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        const t = e.changedTouches[i];
+                        if (t.identifier === joyTouchId) {
+                            const maxR = 45;
+                            let dx = t.clientX - joyOrigin.x;
+                            let dy = t.clientY - joyOrigin.y;
+                            const dist = Math.hypot(dx, dy);
+                            if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+                            joyKnob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+                            joyInput.x = dx / maxR;
+                            joyInput.y = dy / maxR;
+                        }
+                    }
+                }, { passive: false });
+
+                function endJoy(e) {
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === joyTouchId) {
+                            joyTouchId = null;
+                            joyInput.x = 0;
+                            joyInput.y = 0;
+                            syncJoystickAnchor();
+                        }
+                    }
+                }
+                joyZone.addEventListener('touchend', endJoy);
+                joyZone.addEventListener('touchcancel', endJoy);
+
+                // Look Zone touch handling
+                const lookZone = document.getElementById('look-zone');
+                lookZone.addEventListener('touchstart', function (e) {
+                    if (hudEditMode) return;
+                    e.preventDefault();
+                    unlockAudio();
+                    if (lookTouchId !== null) return;
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        const t = e.changedTouches[i];
+                        if (!isTouchInsideHudControl(t.clientX, t.clientY)) {
+                            lookTouchId = t.identifier;
+                            lastLook = { x: t.clientX, y: t.clientY };
+                            break;
+                        }
+                    }
+                }, { passive: false });
+
+                function endLook(e) {
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+                    }
+                }
+                lookZone.addEventListener('touchend', endLook);
+                lookZone.addEventListener('touchcancel', endLook);
+
+                // Fire Button (Hold & Drag to Aim)
+                const btnFire = document.getElementById('btn-fire');
+                btnFire.addEventListener('touchstart', function (e) {
+                    if (hudEditMode) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    unlockAudio();
+                    if (fireTouchId === null) {
+                        const t = e.changedTouches[0];
+                        fireTouchId = t.identifier;
+                        lastFireTouch = { x: t.clientX, y: t.clientY };
+                    }
+                    state.isFiring = true;
+                    btnFire.classList.add('active-btn');
+                }, { passive: false });
+
+                btnFire.addEventListener('touchmove', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        const t = e.changedTouches[i];
+                        if (t.identifier === fireTouchId) {
+                            const dx = t.clientX - lastFireTouch.x;
+                            const dy = t.clientY - lastFireTouch.y;
+                            lastFireTouch = { x: t.clientX, y: t.clientY };
+                            applyCameraDelta(dx, dy);
+                        }
+                    }
+                }, { passive: false });
+
+                function endFireTouch(e) {
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === fireTouchId) {
+                            fireTouchId = null;
+                            state.isFiring = false;
+                            btnFire.classList.remove('active-btn');
+                        }
+                    }
+                }
+                btnFire.addEventListener('touchend', endFireTouch);
+                btnFire.addEventListener('touchcancel', endFireTouch);
+
+                function bindTap(el, fn) {
+                    el.addEventListener('touchstart', function (e) {
+                        if (hudEditMode) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        unlockAudio();
+                        fn();
+                    }, { passive: false });
+                    el.addEventListener('click', function (e) {
+                        if (hudEditMode) return;
+                        e.stopPropagation();
+                        unlockAudio();
+                        if (e.detail !== 0) return;
+                        fn();
+                    });
+                }
+
+                const btnADS = document.getElementById('btn-ads');
+                function releaseAdsTouch(e) {
+                    if (!e) {
+                        adsTouchId = null;
+                        state.isADS = false;
+                        btnADS.classList.remove('active-btn');
+                        return;
+                    }
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === adsTouchId) {
+                            adsTouchId = null;
+                            state.isADS = false;
+                            btnADS.classList.remove('active-btn');
+                        }
+                    }
+                }
+                btnADS.addEventListener('touchstart', function (e) {
+                    if (hudEditMode) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    unlockAudio();
+                    if (adsTouchId === null) {
+                        adsTouchId = e.changedTouches[0].identifier;
+                    }
+                    state.isADS = true;
+                    btnADS.classList.add('active-btn');
+                }, { passive: false });
+                btnADS.addEventListener('touchend', releaseAdsTouch);
+                btnADS.addEventListener('touchcancel', releaseAdsTouch);
+                window.addEventListener('blur', function () {
+                    releaseAdsTouch();
+                    fireTouchId = null;
+                    state.isFiring = false;
+                    btnFire.classList.remove('active-btn');
+                });
+                document.getElementById('btn-settings').addEventListener('click', function () {
+                    releaseAdsTouch();
+                    fireTouchId = null;
+                    state.isFiring = false;
+                    btnFire.classList.remove('active-btn');
+                });
+                bindTap(document.getElementById('btn-slide'), triggerSlide);
+                bindTap(document.getElementById('btn-jump'), triggerJump);
+                bindTap(document.getElementById('btn-reload'), startReload);
+                bindTap(document.getElementById('btn-switch'), switchWeapon);
+                bindTap(document.getElementById('btn-switch-card'), switchWeapon);
+
+                // HUD Edit Drag & Controls
+                hudEditBar.addEventListener('touchstart', function (e) {
+                    e.stopPropagation();
+                }, { passive: false });
+
+                hudEditHandle.addEventListener('touchstart', function (e) {
+                    if (!hudEditMode) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const t = e.changedTouches[0];
+                    const rect = hudEditBar.getBoundingClientRect();
+                    boxDragState = {
+                        touchId: t.identifier,
+                        offsetX: t.clientX - rect.left,
+                        offsetY: t.clientY - rect.top
+                    };
+                }, { passive: false });
+
+                document.querySelectorAll('.hud-size-btn').forEach(function (btn) {
+                    btn.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        editorBoxState.size = btn.dataset.boxSize;
+                        applyEditorBoxState();
+                        saveEditorBoxState();
+                    });
+                });
+
+                btnHudCollapse.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    editorBoxState.collapsed = !editorBoxState.collapsed;
+                    applyEditorBoxState();
+                    saveEditorBoxState();
+                });
+
+                hudButtons.forEach(function (item) {
+                    item.el.addEventListener('touchstart', function (e) {
+                        if (!hudEditMode) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+                        const t = e.changedTouches[0];
+                        selectedHudId = item.id;
+                        syncHudEditorControls();
+                        const rect = item.el.getBoundingClientRect();
+                        hudDragState = {
+                            id: item.id,
+                            touchId: t.identifier,
+                            offsetX: t.clientX - rect.left,
+                            offsetY: t.clientY - rect.top
+                        };
+                    }, { passive: false, capture: true });
+                });
+
+                window.addEventListener('touchmove', function (e) {
+                    if (hudEditMode && boxDragState) {
+                        for (let i = 0; i < e.changedTouches.length; i++) {
+                            const t = e.changedTouches[i];
+                            if (t.identifier === boxDragState.touchId) {
+                                e.preventDefault();
+                                const rect = hudEditBar.getBoundingClientRect();
+                                const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+                                const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+                                const nx = Math.max(8, Math.min(maxX, t.clientX - boxDragState.offsetX));
+                                const ny = Math.max(8, Math.min(maxY, t.clientY - boxDragState.offsetY));
+                                editorBoxState.xPct = nx / Math.max(1, window.innerWidth);
+                                editorBoxState.yPct = ny / Math.max(1, window.innerHeight);
+                                hudEditBar.classList.remove('dock-bottom');
+                                hudEditBar.style.transform = 'none';
+                                hudEditBar.style.left = nx + 'px';
+                                hudEditBar.style.top = ny + 'px';
+                            }
+                        }
+                        return;
+                    }
+                    if (hudEditMode && hudDragState) {
+                        for (let i = 0; i < e.changedTouches.length; i++) {
+                            const t = e.changedTouches[i];
+                            if (t.identifier === hudDragState.touchId) {
+                                e.preventDefault();
+                                const item = hudButtons.find(function (b) { return b.id === hudDragState.id; });
+                                const rect = item.el.getBoundingClientRect();
+                                let nx = t.clientX - hudDragState.offsetX;
+                                let ny = t.clientY - hudDragState.offsetY;
+                                if (hudSnapGrid) {
+                                    nx = Math.round(nx / 16) * 16;
+                                    ny = Math.round(ny / 16) * 16;
+                                }
+                                const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+                                const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+                                nx = Math.max(8, Math.min(maxX, nx));
+                                ny = Math.max(8, Math.min(maxY, ny));
+                                hudLayout[item.id].xPct = nx / Math.max(1, window.innerWidth);
+                                hudLayout[item.id].yPct = ny / Math.max(1, window.innerHeight);
+                                applyHudLayoutToDOM();
+                            }
+                        }
+                        return;
+                    }
+                    if (!hudEditMode && lookTouchId !== null) {
+                        for (let i = 0; i < e.changedTouches.length; i++) {
+                            const t = e.changedTouches[i];
+                            if (t.identifier === lookTouchId) {
+                                const dx = t.clientX - lastLook.x;
+                                const dy = t.clientY - lastLook.y;
+                                lastLook = { x: t.clientX, y: t.clientY };
+                                applyCameraDelta(dx, dy);
+                            }
+                        }
+                    }
+                }, { passive: false });
+
+                function endHudDrag(e) {
+                    if (boxDragState) {
+                        for (let i = 0; i < e.changedTouches.length; i++) {
+                            if (e.changedTouches[i].identifier === boxDragState.touchId) {
+                                boxDragState = null;
+                                saveEditorBoxState();
+                            }
+                        }
+                    }
+                    if (!hudDragState) return;
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === hudDragState.touchId) {
+                            hudDragState = null;
+                        }
+                    }
+                }
+                window.addEventListener('touchend', endHudDrag);
+                window.addEventListener('touchcancel', endHudDrag);
+
+                document.getElementById('hud-scale-slider').addEventListener('input', function (e) {
+                    const val = parseFloat(e.target.value);
+                    hudLayout[selectedHudId].scale = val;
+                    document.getElementById('hud-scale-val').textContent = val.toFixed(2) + 'x';
+                    applyHudLayoutToDOM();
+                });
+
+                document.getElementById('hud-opacity-slider').addEventListener('input', function (e) {
+                    const val = parseFloat(e.target.value);
+                    hudLayout[selectedHudId].opacity = val;
+                    document.getElementById('hud-opacity-val').textContent = Math.round(val * 100) + '%';
+                    applyHudLayoutToDOM();
+                });
+
+                const btnSnap = document.getElementById('btn-hud-snap');
+                btnSnap.addEventListener('click', function () {
+                    hudSnapGrid = !hudSnapGrid;
+                    btnSnap.textContent = hudSnapGrid ? 'SNAP: ON' : 'SNAP: OFF';
+                    btnSnap.className = hudSnapGrid
+                        ? 'px-2.5 py-1 rounded text-[11px] font-bold bg-amber-400 text-slate-950'
+                        : 'px-2.5 py-1 rounded text-[11px] font-bold bg-slate-800 text-slate-300 border border-white/20';
+                    document.getElementById('hud-edit-grid').classList.toggle('hidden', !hudSnapGrid);
+                });
+
+                document.querySelectorAll('.hud-preset-btn').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        hudLayout = buildPresetLayout(btn.dataset.preset);
+                        applyHudLayoutToDOM();
+                        syncHudEditorControls();
+                    });
+                });
+
+                document.querySelectorAll('.hud-nudge-btn').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        const dir = btn.dataset.nudge;
+                        const step = hudSnapGrid ? 16 : 6;
+                        const item = hudButtons.find(function (b) { return b.id === selectedHudId; });
+                        const rect = item.el.getBoundingClientRect();
+                        let nx = rect.left;
+                        let ny = rect.top;
+                        if (dir === 'up') ny -= step;
+                        if (dir === 'down') ny += step;
+                        if (dir === 'left') nx -= step;
+                        if (dir === 'right') nx += step;
+                        const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+                        const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+                        nx = Math.max(8, Math.min(maxX, nx));
+                        ny = Math.max(8, Math.min(maxY, ny));
+                        hudLayout[selectedHudId].xPct = nx / Math.max(1, window.innerWidth);
+                        hudLayout[selectedHudId].yPct = ny / Math.max(1, window.innerHeight);
+                        applyHudLayoutToDOM();
+                        syncHudEditorControls();
+                    });
+                });
+
+                function resetHudToDefault() {
+                    hudLayout = buildPresetLayout('2thumb');
+                    saveHudLayout();
+                    applyHudLayoutToDOM();
+                    syncHudEditorControls();
+                }
+
+                document.getElementById('btn-hud-reset').addEventListener('click', resetHudToDefault);
+                document.getElementById('btn-settings-reset-hud').addEventListener('click', resetHudToDefault);
+                document.getElementById('btn-customize-hud').addEventListener('click', enterHudEditMode);
+                document.getElementById('btn-hud-save').addEventListener('click', function () {
+                    exitHudEditMode(true);
+                });
+
+                document.querySelectorAll('.gfx-btn').forEach(function (btn) {
+                    btn.addEventListener('click', function () { applyGraphics(btn.dataset.gfx); });
+                });
+                document.getElementById('sens-slider').addEventListener('input', function (e) {
+                    state.lookSens = parseFloat(e.target.value);
+                    document.getElementById('sens-val').textContent = state.lookSens.toFixed(1) + 'x';
+                });
+                document.getElementById('ads-sens-slider').addEventListener('input', function (e) {
+                    state.adsSens = parseFloat(e.target.value);
+                    document.getElementById('ads-sens-val').textContent = state.adsSens.toFixed(1) + 'x';
+                });
+                const btnAutoSprint = document.getElementById('btn-autosprint');
+                btnAutoSprint.addEventListener('click', function () {
+                    state.autoSprint = !state.autoSprint;
+                    btnAutoSprint.textContent = state.autoSprint ? 'ON' : 'OFF';
+                    btnAutoSprint.className = state.autoSprint
+                        ? 'px-3 py-1 rounded text-xs font-bold bg-amber-400 text-slate-950'
+                        : 'px-3 py-1 rounded text-xs font-bold bg-slate-700 text-slate-300';
+                });
+
+                startMatchFn = function () {
+                    unlockAudio();
+                    startScreen.classList.add('hidden');
+                    startScreen.style.display = 'none';
+                    hudEl.classList.remove('hidden');
+                    hudEl.style.display = 'block';
+                    hudEl.style.pointerEvents = 'none';
+                    hudEl.style.zIndex = '35';
+                    document.getElementById('crosshair').classList.remove('hidden');
+                    state.playing = true;
+                    state.paused = false;
+                    applyHudLayoutToDOM();
+                    updateWeaponHUD();
+                };
+                if (wantToPlay) startMatchFn();
+
+                // Main Loop
+                let lastTime = performance.now();
+                function animate(now) {
+                    requestAnimationFrame(animate);
+                    try {
+                        const dt = Math.min(0.05, (now - lastTime) / 1000);
+                        lastTime = now;
+
+                        if (!state.playing || state.paused) {
+                            renderer.render(scene, camera);
+                            return;
+                        }
+
+                        camera.rotation.order = 'YXZ';
+                        camera.rotation.y = state.yaw;
+                        camera.rotation.x = state.pitch;
+
+                        const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+                        const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+                        const joyMag = Math.hypot(joyInput.x, joyInput.y);
+                        const isSprinting = state.autoSprint && joyMag > 0.8 && !state.isADS && !state.isSliding;
+                        const speed = state.isSliding ? 14.5 : (state.isADS ? 4.8 : (isSprinting ? 9.6 : 7.2));
+
+                        const wishDir = new THREE.Vector3()
+                            .addScaledVector(forward, -joyInput.y)
+                            .addScaledVector(right, joyInput.x);
+                        if (wishDir.length() > 1) wishDir.normalize();
+
+                        if (state.isSliding) {
+                            state.slideTimer -= dt;
+                            if (state.slideTimer <= 0) state.isSliding = false;
+                            if (wishDir.length() < 0.1) wishDir.copy(forward);
+                        }
+
+                        const nextPos = state.pos.clone();
+                        nextPos.x = Math.max(-29.5, Math.min(29.5, nextPos.x + wishDir.x * speed * dt));
+                        nextPos.z = Math.max(-29.5, Math.min(29.5, nextPos.z + wishDir.z * speed * dt));
+
+                        const pBox = new THREE.Box3(
+                            new THREE.Vector3(nextPos.x - 0.5, 0.2, nextPos.z - 0.5),
+                            new THREE.Vector3(nextPos.x + 0.5, 1.8, nextPos.z + 0.5)
+                        );
+                        let blocked = false;
+                        for (let i = 0; i < colliders.length; i++) {
+                            if (pBox.intersectsBox(colliders[i])) { blocked = true; break; }
+                        }
+                        if (!blocked) {
+                            state.pos.x = nextPos.x;
+                            state.pos.z = nextPos.z;
+                        }
+
+                        state.velY -= 20 * dt;
+                        state.pos.y += state.velY * dt;
+                        const eyeH = state.isSliding ? 0.95 : 1.7;
+                        if (state.pos.y <= eyeH) {
+                            state.pos.y = eyeH;
+                            state.velY = 0;
+                            state.onGround = true;
+                        }
+                        camera.position.copy(state.pos);
+
+                        if (state.isFiring) fireWeapon();
+                        if (state.isReloading) {
+                            state.reloadTimer -= dt;
+                            weaponGroup.rotation.x = THREE.MathUtils.lerp(weaponGroup.rotation.x, -0.7, 0.22);
+                            if (state.reloadTimer <= 0) {
+                                const w = weapons[state.currentWeapon];
+                                const take = Math.min(w.magSize - w.mag, w.reserve);
+                                w.mag += take; w.reserve -= take;
+                                state.isReloading = false;
+                                document.getElementById('reload-msg').classList.add('hidden');
+                                updateWeaponHUD();
+                            }
+                        } else {
+                            weaponGroup.rotation.x = THREE.MathUtils.lerp(weaponGroup.rotation.x, 0, 0.22);
+                        }
+
+                        const curW = weapons[state.currentWeapon];
+                        camera.fov = THREE.MathUtils.lerp(camera.fov, state.isADS ? curW.fovADS : 72, 0.22);
+                        camera.updateProjectionMatrix();
+
+                        state.recoilKick = THREE.MathUtils.lerp(state.recoilKick, 0, 0.28);
+                        const targetPos = (state.isADS ? adsPos : hipPos).clone();
+                        targetPos.z += state.recoilKick;
+                        weaponGroup.position.lerp(targetPos, 0.35);
+                        weaponGroup.rotation.z = THREE.MathUtils.lerp(weaponGroup.rotation.z, state.isSliding ? 0.35 : 0, 0.2);
+
+                        const ch = document.getElementById('crosshair');
+                        ch.style.opacity = state.isADS ? '0.45' : '1';
+                        ch.style.transform = state.isADS ? 'translate(-50%, -50%) scale(0.65)' : 'translate(-50%, -50%) scale(1)';
+
+                        for (let i = tracers.length - 1; i >= 0; i--) {
+                            tracers[i].life -= dt;
+                            if (tracers[i].life <= 0) {
+                                scene.remove(tracers[i].line);
+                                tracers.splice(i, 1);
+                            }
+                        }
+
+                        enemies.forEach(function (bot) {
+                            if (bot.flashTimer > 0) {
+                                bot.flashTimer -= dt;
+                                if (bot.flashTimer <= 0) bot.bodyMat.color.setHex(0xdc2626);
+                            }
+                            bot.dirTimer -= dt;
+                            if (bot.dirTimer <= 0) {
+                                bot.dirTimer = 1.5 + Math.random() * 2;
+                                bot.moveDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+                            }
+                            const nx = bot.group.position.x + bot.moveDir.x * 2.6 * dt;
+                            const nz = bot.group.position.z + bot.moveDir.z * 2.6 * dt;
+                            if (Math.abs(nx) < 28 && Math.abs(nz) < 28) {
+                                bot.group.position.x = nx;
+                                bot.group.position.z = nz;
+                            }
+                            bot.group.lookAt(state.pos.x, 0, state.pos.z);
+
+                            const dist = bot.group.position.distanceTo(state.pos);
+                            if (dist < 25 && now - bot.lastShot > 1500) {
+                                bot.lastShot = now;
+                                if (Math.random() < 0.35) {
+                                    state.hp = Math.max(0, state.hp - 8);
+                                    state.lastDamageTime = now;
+                                    const vig = document.getElementById('damage-vignette');
+                                    vig.style.opacity = '0.9';
+                                    setTimeout(function () { vig.style.opacity = '0'; }, 160);
+                                    if (state.hp <= 0) {
+                                        state.hp = 100;
+                                        state.pos.set(0, 1.7, 20);
+                                    }
+                                }
+                            }
+                        });
+
+                        if (now - state.lastDamageTime > 3000 && state.hp < state.maxHp) {
+                            state.hp = Math.min(state.maxHp, state.hp + 15 * dt);
+                        }
+                        const hpPct = Math.round(state.hp);
+                        document.getElementById('hud-hp-text').textContent = hpPct;
+                        const hpBar = document.getElementById('hud-hp-bar');
+                        hpBar.style.width = hpPct + '%';
+                        hpBar.style.backgroundColor = hpPct > 50 ? '#34d399' : (hpPct > 25 ? '#f59e0b' : '#ef4444');
+
+                        renderer.render(scene, camera);
+                    } catch (err) {
+                        showError('Render error: ' + err.message);
+                    }
+                }
+
+                window.addEventListener('resize', function () {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight, false);
+                    applyHudLayoutToDOM();
+                    if (hudEditMode) applyEditorBoxState();
+                });
+
+                applyGraphics('medium');
+                requestAnimationFrame(animate);
+            }
+        })();
+    </script>
+</body>
+</html>
